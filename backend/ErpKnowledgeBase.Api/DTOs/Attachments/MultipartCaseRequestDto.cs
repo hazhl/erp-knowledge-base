@@ -1,4 +1,3 @@
-
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Http;
 
@@ -11,6 +10,7 @@ namespace ErpKnowledgeBase.Api.DTOs.Attachments;
 public class MultipartCaseRequestDto
 {
     [Required]
+    [MaxLength(2_000_000)]
     public string Documentation { get; set; }
         = string.Empty;
 

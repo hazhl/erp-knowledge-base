@@ -1,15 +1,15 @@
 # ERP Knowledge Base — API Design
 
-**Baseline:** Milestone 15, 16 December 2026  
-**Status:** Development API; search, attachment, audit and dashboard implementation/build developer-reported. Comprehensive runtime and security verification deferred.
+**Baseline:** Milestone 16, 19 December 2026  
+**Status:** Backend development baseline; Milestone 16 final build and local database checks developer-reported. Runtime/security integration and desktop qualification remain deferred.
 
 ## 1. Purpose and conventions
 
 This document describes the desktop client's HTTP contract. See [System Design](System-Design.md) for architecture, [Database Design](Database-Design.md) for persistence, and [Testing](Testing.md) for verification. Controller routes and DTO definitions are authoritative for exact serialization and validation; keep generated OpenAPI aligned with them.
 
-- Local development base URL: `http://localhost:5267`. Shared deployment must use the configured HTTPS API URL.
+- Preferred local development base URL: `https://localhost:7036` (HTTPS launch profile); `http://localhost:5267` is a development-only listener. Shared deployment must use the configured HTTPS API URL.
 - JSON request bodies use `Content-Type: application/json`; examples use camelCase. Dates are UTC; statuses are strings. Case, revision and request IDs are positive integers; Identity user IDs are strings.
-- Send `Authorization: Bearer <accessToken>` for protected operations. The login endpoint issues ASP.NET Core Identity bearer tokens (opaque, not JWTs). Do not log credentials or tokens. Obtain fresh credentials after expiry or invalidation. A refresh or logout endpoint is not documented as implemented.
+- Send `Authorization: Bearer <accessToken>` for protected operations. The login endpoint issues ASP.NET Core Identity bearer tokens (opaque, not JWTs). Do not log credentials or tokens. Obtain fresh credentials after expiry or invalidation. Access token lifetime is one hour; no refresh or server-side logout endpoint is implemented. Ignore unused refresh tokens returned by Identity; local logout clears client credentials and does not revoke all issued tokens.
 - `ActiveStaffRole` permits active employees or managers; `ManagerOnly` requires an active manager. Employee proposal and personal request endpoints exclude managers, including dual-role managers. Resource ownership is derived from the authenticated principal.
 - Employee responses must not reveal other contributors' or reviewers' identities; manager-specific responses may include authorized identities. Do not expose password hashes, security stamps or attachment bytes in case responses.
 
@@ -245,6 +245,9 @@ Both use atomic conditional SQL updates through EF Core `ExecuteUpdateAsync`, sc
 | 403 | Authenticated but forbidden by role, account or resource policy |
 | 404 | Missing or intentionally inaccessible resource; unpublished revisions excluded from ordinary history |
 | 409 | Business or concurrency conflict; reload current state before deciding whether to retry |
+| 413 | Request too large; reduce file/request size (hosting may reject before API execution) |
+| 415 | Unsupported content type or preview format |
+| 429 | Authentication or attachment concurrency limit exceeded; retry cautiously after delay |
 | 500 | Unexpected failure; show a safe generic message, inspect protected server logs |
 
 Validation errors may use ASP.NET Core validation problem details; application errors commonly contain `message` and sometimes `code`. Do not assume every response includes a code. Known conflict codes:
@@ -265,7 +268,7 @@ A failed write must not be assumed successful. Reload before retrying; never bli
 
 ## 9. Scope and remaining work
 
-Personal notification list/count/read endpoints are implemented through Milestone 11. Milestone 12 search/filtering and ranking implementation is reported complete locally; comprehensive runtime, authorization, SQL translation and performance tests (12.10) remain pending. Attachment submission and retrieval implementation is complete locally; attachment runtime/security verification remains pending. Manager audit retrieval and dashboard implementation/build are developer-reported through Milestone 15.7; integration verification (15.9) and final security validation remain pending. PDF export (Milestone 14) is deferred until after MVP by the decision dated 2026-12-16; PDF attachments remain supported. AI search remains excluded until further notice. Verify the committed Milestone 13 code and generated OpenAPI after the push; this document does not certify runtime behavior.
+Personal notification list/count/read endpoints are implemented through Milestone 11. Milestone 12 search/filtering and ranking implementation is reported complete locally; comprehensive runtime, authorization, SQL translation and performance tests (12.10) remain pending. Attachment submission and retrieval implementation is complete locally; attachment runtime/security verification remains pending. Manager audit retrieval and dashboard implementation/build are developer-reported through Milestone 15.7; integration verification (15.9) and final security validation remain pending. PDF export (Milestone 14) is deferred until after MVP by the decision dated 2026-12-16; PDF attachments remain supported. AI search remains excluded until further notice. Verify the committed code and generated OpenAPI during integration; this document does not certify runtime behavior.
 
 ## Milestone 13 - Attachment management (2026-12-16)
 
@@ -328,3 +331,21 @@ No query parameters required. Response fields:
 Employee counts require Employee role and exclude Manager role even for dual-role accounts. Pending registrations are counted independently. Published cases have a current revision with both publication fields populated; count once per case under its current module. Module counts are descending by count then name and ID; omit zero-count modules. Edit request counts are all-time current statuses; outdated pending is the subset with base revision different from current pointer. Daily activity uses successful audit events from today and the prior six UTC calendar days through request start, ascending dates, zero-filled. Direct case updates combine `CaseUpdated` and `CaseUpdatedByManager`; approval is a separate series. Recent activity includes any recorded outcome through request start, ordered by time/ID descending. Summary counts and activity queries are separate and may observe concurrent changes. No real-time push or date-range customization in this MVP endpoint.
 
 Runtime SQL translation, authorization, accuracy and performance must be tested independently before deployment. Frontend charts remain planned.
+
+## Milestone 16 — Authentication, validation and transport contract (2026-12-19)
+
+### Security and input boundaries
+
+- Bearer access token expires in one hour. Login uses a generic 401 for invalid credentials, lockout, unavailable accounts or disallowed roles (malformed input returns 400). Identity lockout is configured for five failed attempts, 15 minutes, for eligible accounts. Login and registration each cap email and password at 256 characters; the password is not trimmed. Registration requires a 2–200 character name (trimmed minimum), the configured company domain and Identity password policy.
+- Active staff/manager/default/fallback policies require authentication, a current security stamp, active account, and current applicable roles. A valid token whose account or stamp is no longer authorized is forbidden (normally 403); invalid/expired tokens return 401. Deactivation/reactivation regenerate the stamp. No refresh/logout endpoint is implemented.
+- API-side request rate limits: `LoginPolicy` (20 per minute per connection IP), `RegistrationPolicy` (5 per 10 minutes per connection IP). Fixed windows; no queue. Limits are per API instance; forwarded client IP must be trusted/configured when using a proxy. Response on saturation is 429.
+- Multipart create/update/proposal actions share `AttachmentUploadPolicy` (2 simultaneous requests per instance), including validation and persistence. Attachment preview/download actions share `AttachmentDownloadPolicy` (6 simultaneous requests per instance). No queue; 429 on saturation. JSON variants are not limited by the upload concurrency policy. Multipart `documentation` maximum length is 2,000,000 characters; existing individual DTO, attachment and total request limits still apply.
+- Filename guards reject Windows device names (including reserved names followed by an extension) and misleading Unicode directional controls. Basic file signatures and Office package checks do not certify that content is safe; the scanner is not yet implemented. Download SQL and documents as data only.
+
+### Error handling and client integration
+
+`AddProblemDetails`, `UseExceptionHandler` and `UseStatusCodePages` are configured. Unexpected exceptions map to 500, with `BadHttpRequestException` status preserved. Empty error statuses may receive Problem Details; JSON responses depend on supported Accept headers and middleware/hosting behavior. Existing controller responses are retained. The desktop error adapter should read HTTP status, validation `errors`, application `message`/`code`, Problem Details `title`/`detail` and `traceId` when present; fall back to safe generic text for non-JSON/empty responses. Do not display raw server exceptions, or assume a common envelope for every response. A trace ID may assist protected server-log correlation.
+
+For 429, avoid busy retry loops and do not blindly replay ambiguous writes. Queue/limit image preview fetches on the client; handle cancellation, 401 and 403 appropriately. Use the HTTPS API address directly; non-development HTTP requests reaching the application are rejected with 400 rather than redirected. Trusted forwarded-header configuration is required before the HTTPS check if TLS terminates at a proxy; server and desktop certificate validation and exact CORS origins remain deployment/integration work.
+
+No new application endpoint was introduced by Milestone 16. See [Testing](Testing.md) and [Deployment Checklist](Deployment-Checklist.md) for verification and release blockers.

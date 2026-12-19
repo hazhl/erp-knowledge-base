@@ -164,7 +164,24 @@ public class ApplicationDbContext : IdentityDbContext<User>
         // ---------------------------------------------------------------------
         builder.Entity<CaseRevision>(entity =>
         {
-            entity.ToTable("CaseRevisions");
+            entity.ToTable("CaseRevisions", table =>
+            {
+                // A revision is either unpublished or fully published.
+                table.HasCheckConstraint(
+                    "CK_CaseRevisions_PublicationState",
+                    @"(
+            (
+                [PublishedVersionNumber] IS NULL
+                AND [PublishedAtUtc] IS NULL
+            )
+            OR
+            (
+                [PublishedVersionNumber] IS NOT NULL
+                AND [PublishedVersionNumber] > 0
+                AND [PublishedAtUtc] IS NOT NULL
+            )
+        )");
+            });
             entity.HasKey(r => r.RevisionId);
 
             // Principal key used by composite FKs on Cases and CaseEditRequests.
@@ -272,6 +289,11 @@ public class ApplicationDbContext : IdentityDbContext<User>
         {
             entity.ToTable("CaseEditRequests", table =>
             {
+                // An edit request must reference two distinct revisions.
+                table.HasCheckConstraint(
+                    "CK_CaseEditRequests_DistinctRevisions",
+                    "[BaseRevisionId] <> [ProposedRevisionId]");
+                
                 table.HasCheckConstraint(
                     "CK_CaseEditRequests_Review",
                     @"(
@@ -436,7 +458,19 @@ public class ApplicationDbContext : IdentityDbContext<User>
         // ---------------------------------------------------------------------
         builder.Entity<Attachment>(entity =>
         {
-            entity.ToTable("Attachments");
+            entity.ToTable("Attachments", table =>
+            {
+                // Enforce the maximum individual file size
+                // and verify that the recorded size matches the binary.
+
+                table.HasCheckConstraint(
+                    "CK_Attachments_ValidSize",
+                    @"(
+            [SizeBytes] > 0
+            AND [SizeBytes] <= 10485760
+            AND [SizeBytes] = DATALENGTH([FileContent])
+        )");
+            });
             entity.HasKey(a => a.AttachmentId);
 
             entity.Property(a => a.FileContent)

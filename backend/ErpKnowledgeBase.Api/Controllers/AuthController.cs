@@ -1,4 +1,3 @@
-
 using System.Net.Mail;
 using ErpKnowledgeBase.Api.Data;
 using ErpKnowledgeBase.Api.DTOs.Auth;
@@ -12,8 +11,8 @@ using Microsoft.AspNetCore.Authentication;
 namespace ErpKnowledgeBase.Api.Controllers;
 
 /// <summary>
-/// Handles employee account registration.
-/// Login and other authentication endpoints will be added later.
+/// Handles employee registration, user authentication,
+/// bearer token issuance, and authenticated user information.
 /// </summary>
 [ApiController]
 [Route("api/auth")]
@@ -47,6 +46,13 @@ public class AuthController : ControllerBase
     {
         var email = request.Email.Trim();
         var fullName = request.FullName.Trim();
+        if (fullName.Length < 2)
+        {
+            return BadRequest(new
+            {
+                Message = "Full name must contain at least 2 characters."
+            });
+        }
 
         // 1. Validate the employee's work email.
         var allowedDomain = _configuration[

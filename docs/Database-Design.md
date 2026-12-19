@@ -1,6 +1,6 @@
 # ERP Knowledge Base — Database Design
 
-**Status** · Finalized and Proposed for MVP
+**Status** · Milestone 16 development baseline (2026-12-19); production qualification pending
 **Database** · Microsoft SQL Server  
 **Data access** · ASP.NET Core API and Entity Framework Core  
 **Related document** · [System Design](System-Design.md)
@@ -313,4 +313,22 @@ No attachment schema migration is required. Reuse `Attachments` with the existin
 
 Create the revision and new attachment rows in the existing serializable submission transaction. For updates/proposals, validate retained IDs against the current base revision and enforce final count and combined size before writes. Copy only selected existing attachment rows inside SQL Server using parameterized statements, preserving bytes and metadata but assigning new attachment IDs and the new revision ID. Omitted/null retention means all base files; an empty array means none. Previous snapshots remain immutable. A failed submission rolls back new revisions, attachments, pointer changes and applicable workflow/audit/notification records. Proposal approval publishes its existing revision and attachments without another copy; rejection leaves its snapshot private.
 
-Limits are enforced by the application, not additional database check constraints. Verify byte counts and hashes in SQL Server during integration tests. Monitor database/log/backup growth and rehearse restoration with attachments.
+At Milestone 13 the limits were application-enforced. Milestone 16 adds a database check for positive, matching binary size and the 10 MiB per-file limit; aggregate revision count/size limits remain application-enforced. Verify byte counts and hashes during integration tests; monitor database/log/backup growth and rehearse restoration with attachments.
+
+## Milestone 16 — Database integrity hardening (2026-12-19)
+
+Migration `20261219172632_AddDatabaseIntegrityConstraints` was generated, inspected and reported applied to the local SQL Server database. Its Up adds exactly the following three checks; its Down removes them.
+
+| Table | Constraint | Invariant |
+|---|---|---|
+| CaseRevisions | CK_CaseRevisions_PublicationState | Both publication fields null, or both non-null with positive PublishedVersionNumber. |
+| CaseEditRequests | CK_CaseEditRequests_DistinctRevisions | BaseRevisionId differs from ProposedRevisionId. |
+| Attachments | CK_Attachments_ValidSize | SizeBytes > 0, <= 10485760, equals DATALENGTH(FileContent). |
+
+The binary column and SizeBytes are required; the 10 MiB constraint must change through a reviewed migration if policy changes. All three constraints returned IsDisabled=0 and IsNotTrusted=0 in the developer's SQL query. No tables or columns were removed or added by this migration. Existing composite revision FKs, filtered unique pending request/version indexes, notification uniqueness, RowVersion and delete restrictions remain unchanged.
+
+The local column inspection confirmed DTO compatibility: 200-character FullName/keywords, 256-character Identity email/username, 300-character title, 1000/2000-character registration/edit decision notes, 255-character display filename, 150-character MIME type and nullable 128-character checksum (new uploads write 64 hexadecimal characters). Documentation and audit metadata use nvarchar(max); DTO lengths constrain normal API writes. Search terms use Unicode nvarchar; the ar/en language marker uses varchar(10). FileContent remains varbinary(max). Nullable legacy checksum values are not retroactively populated; verify hashes in integration tests.
+
+Code review confirmed explicit transaction boundaries in registration, employee account management, case creation/direct update/proposal and manager approve/reject flows. Conditional pending-state transitions, the rowversion and uniqueness constraints protect competing updates. Publication state across tables, attachment totals, role/status alignment and notification recipients still require application checks; row-level checks alone do not enforce them. Avoid casually enabling implicit retry strategies around explicit transactions; design whole-transaction retries if needed.
+
+The developer reported zero invalid rows for all three migration preflight checks and the four final cross-table consistency checks; see [Testing](Testing.md) for recorded output. This is not a substitute for concurrency/rollback, restore or integration testing. Database backups include attachment binaries, audit data and migration history; Data Protection keys and deployment configuration require separate protected recovery planning. See [Deployment Checklist](Deployment-Checklist.md).

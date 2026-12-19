@@ -67,7 +67,10 @@ namespace ErpKnowledgeBase.Api.Migrations
 
                     b.HasIndex("UploadedByUserId");
 
-                    b.ToTable("Attachments", (string)null);
+                    b.ToTable("Attachments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Attachments_ValidSize", "(\r\n            [SizeBytes] > 0\r\n            AND [SizeBytes] <= 10485760\r\n            AND [SizeBytes] = DATALENGTH([FileContent])\r\n        )");
+                        });
                 });
 
             modelBuilder.Entity("ErpKnowledgeBase.Api.Entities.AuditLog", b =>
@@ -210,6 +213,8 @@ namespace ErpKnowledgeBase.Api.Migrations
 
                     b.ToTable("CaseEditRequests", null, t =>
                         {
+                            t.HasCheckConstraint("CK_CaseEditRequests_DistinctRevisions", "[BaseRevisionId] <> [ProposedRevisionId]");
+
                             t.HasCheckConstraint("CK_CaseEditRequests_RejectionNote", "(\r\n                        [Status] <> 'Rejected'\r\n                        OR\r\n                        ([DecisionNote] IS NOT NULL\r\n                            AND LEN(LTRIM(RTRIM([DecisionNote]))) > 0)\r\n                    )");
 
                             t.HasCheckConstraint("CK_CaseEditRequests_Review", "(\r\n                        ([Status] = 'Pending'\r\n                            AND [ReviewedByUserId] IS NULL\r\n                            AND [ReviewedAtUtc] IS NULL)\r\n                        OR\r\n                        ([Status] IN ('Approved', 'Rejected')\r\n                            AND [ReviewedByUserId] IS NOT NULL\r\n                            AND [ReviewedAtUtc] IS NOT NULL)\r\n                    )");
@@ -292,7 +297,10 @@ namespace ErpKnowledgeBase.Api.Migrations
                         .IsUnique()
                         .HasFilter("[PublishedVersionNumber] IS NOT NULL");
 
-                    b.ToTable("CaseRevisions", (string)null);
+                    b.ToTable("CaseRevisions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CaseRevisions_PublicationState", "(\r\n            (\r\n                [PublishedVersionNumber] IS NULL\r\n                AND [PublishedAtUtc] IS NULL\r\n            )\r\n            OR\r\n            (\r\n                [PublishedVersionNumber] IS NOT NULL\r\n                AND [PublishedVersionNumber] > 0\r\n                AND [PublishedAtUtc] IS NOT NULL\r\n            )\r\n        )");
+                        });
                 });
 
             modelBuilder.Entity("ErpKnowledgeBase.Api.Entities.CaseRevisionKeyword", b =>

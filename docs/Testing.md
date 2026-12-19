@@ -1,11 +1,11 @@
 # ERP Knowledge Base — Testing and Verification
 
-**Baseline:** Milestone 15, 16 December 2026  
-**Execution status:** Earlier manual checks are developer-reported; Milestone 12 comprehensive search, Milestone 13 attachment runtime/security verification and Milestone 15 audit/dashboard integration verification are deferred. No CI certification is claimed.
+**Baseline:** Milestone 16, 19 December 2026  
+**Execution status:** Earlier manual checks are developer-reported; Milestone 16 final build, migration and local database consistency outputs are recorded below. Milestones 12.10, 13.10, 15.9, Milestone 16 runtime/security regression and desktop integration tests remain deferred. No CI certification is claimed.
 
 ## 1. Strategy and environment
 
-Verify API contracts, authorization, resource privacy, transaction atomicity, immutable revision history and database constraints. Use disposable test data in the local SQL Server development database, not production or customer records. Run the ASP.NET Core API on `http://localhost:5267` and execute PowerShell requests from a separate terminal. Inspect SQL Server with SSMS using read-only verification queries. Use an active manager, three active employees, a pending account and deactivation/reactivation scenarios. Keep tokens and passwords out of source control and test evidence.
+Verify API contracts, authorization, resource privacy, transaction atomicity, immutable revision history and database constraints. Use disposable test data in the local SQL Server development database, not production or customer records. Prefer `dotnet run --launch-profile https` and `https://localhost:7036` with a trusted development certificate; `http://localhost:5267` is a legacy development-only listener. Execute PowerShell requests from a separate terminal. Inspect SQL Server with SSMS using read-only verification queries. Use an active manager, three active employees, a pending account and deactivation/reactivation scenarios. Keep tokens and passwords out of source control and test evidence.
 
 Before a run, build from the repository root:
 
@@ -428,3 +428,61 @@ Implementation and local builds through 15.7 were reported complete by the devel
 Use fresh tokens and a stable disposable SQL Server database. Compare list IDs, details and dashboard counts with independently executed SQL queries, not hardcoded counts from the 45-event snapshot. For date tests use explicit offset timestamps, tied times and records at exact boundaries. Verify data unchanged after read requests. Test all three routes with active manager, employee, anonymous and a safely provisioned inactive-manager fixture; do not deactivate the only working manager. Inspect EF Core generated SQL, particularly grouped conditional outdated counts and module joins. If translation fails, correct the query before declaring the endpoint ready. Review stored metadata for secrets and test inert rendering of untrusted text. Run backend authorization and SQL integration verification independently of UI development and before shared deployment; record evidence per Section 8.
 
 Milestone 14 PDF export is deferred until after MVP; no export test or endpoint is required now. PDF attachment tests remain mandatory. Final backend security review (Milestone 16) remains upcoming.
+
+## Milestone 16 — Backend hardening review and verification (2026-12-19)
+
+### Recorded evidence (developer-provided local command output)
+
+- Final `dotnet build`: net10.0 target succeeded; elapsed 0.3 seconds. No runtime regression, concurrency stress, security penetration or performance test was run for this milestone.
+- `dotnet ef migrations list`: build succeeded, database connected, six migrations listed with no pending marker:
+  - 20261129142217_InitialCreate
+  - 20261206105350_ExtendNotificationsForManagerEdits
+  - 20261207125231_PreventDuplicatePendingEditRequests
+  - 20261216082532_AddBilingualSearchDictionary
+  - 20261216090155_AddSearchNormalizationFunction
+  - 20261219172632_AddDatabaseIntegrityConstraints
+
+| Read-only preflight check | InvalidRecords |
+|---|---:|
+| Invalid publication states | 0 |
+| Identical base and proposed revisions | 0 |
+| Invalid attachment sizes | 0 |
+
+| Table | Constraint | IsDisabled | IsNotTrusted |
+|---|---|---:|---:|
+| Attachments | CK_Attachments_ValidSize | 0 | 0 |
+| CaseEditRequests | CK_CaseEditRequests_DistinctRevisions | 0 | 0 |
+| CaseRevisions | CK_CaseRevisions_PublicationState | 0 | 0 |
+
+| Read-only final cross-table integrity check | InvalidRecords |
+|---|---:|
+| Cases without valid published revision | 0 |
+| Approved requests with unpublished revisions | 0 |
+| Published pending or rejected proposals | 0 |
+| Inconsistent registration and account statuses | 0 |
+
+Actual local SQL column definitions were compared with request DTO limits and were compatible for the reviewed fields. Source review covered active-account/role checks, owner scoping, manager decision and registration transactions, attachment validation and configuration. These observations are not runtime test passes. At the final Git status capture, changes were not yet committed; capture the actual commit ID on the next test run.
+
+### Deferred security and regression matrix (all Not Run for Milestone 16)
+
+| ID | Scenario | Expected result |
+|---|---|---|
+| SEC16-01 | Successful login; expired, malformed or missing token | Valid opaque access token, expires in one hour; invalid/expired requests 401. |
+| SEC16-02 | Five wrong password attempts, then retry for eligible account | 15-minute lockout; generic login failure; account policy enforced. Test rate limiting separately. |
+| SEC16-03 | Deactivate/reactivate using manager; replay previously valid token | Old token denied even after reactivation; fresh active login works. |
+| SEC16-04 | Role change or removed role; replay token | Outdated roles denied; test manager/staff policy and each resource scope independently. |
+| SEC16-05 | Oversized auth inputs; name reduced to one character after trim | 400, no state change. Registration password policy still enforced by Identity. |
+| SEC16-06 | Login/registration over configured fixed window | 429; verify separate source-IP partitions and limits; legitimate requests recover after window. Validate forwarded IPs in actual hosting. |
+| SEC16-07 | Unexpected exception / malformed request / empty error status | Safe response, correct status including 413 where applicable; no exposed stack trace or secrets; trace ID correlation when present. |
+| SEC16-08 | Exceed 2 simultaneous multipart uploads and 6 simultaneous downloads/previews | 429 when saturated; capacity released after finish/cancel; no partial write; parallel preview client handles 429. Measure memory, CPU, temp disk, SQL/log growth. |
+| SEC16-09 | Reserved Windows names, directional controls, invalid signatures, oversized/empty files, malformed Office/image | Reject invalid inputs; valid Arabic filenames retained; no orphan records; verify parser/decoder and decompression limits. |
+| SEC16-10 | Malware scanner unavailable, unsafe file, existing file migration | Production fail-closed; no unscanned or unsafe file served; scanner integration outstanding. Use approved inert test fixtures and isolated environment. |
+| SEC16-11 | Constraint negative tests on disposable SQL fixtures | Invalid publication pair/version, identical revisions, mismatched/oversized binary rejected; valid operations still commit. |
+| SEC16-12 | Competing registration/edit decisions and injected failure | At most one decision; account/role or revision pointer, notification and audit event commit atomically. Repeat races and check orphan rows. |
+| SEC16-13 | Restart/deployment with configured key ring; unauthorized key access | Valid unexpired tokens survive compatible restart; directory protected; lost keys/changed identity require controlled recovery or session reset. |
+| SEC16-14 | Production HTTP/HTTPS, trusted proxy, certificates and allowed hosts | HTTP blocked; valid approved HTTPS works; invalid certs refused; trusted forwarded headers only; no direct workstation SQL connection. |
+| SEC16-15 | Frontend CORS/capabilities, credential handling, private attachments | Exact required origins; token not logged or in URLs; escape untrusted content; authorize every request. |
+| SEC16-16 | Production logging and application fault | Protected diagnostics retained/rotated without passwords/tokens/files; business audit remains separate. |
+| SEC16-17 | Restore backup to isolated target | Consistent accounts, cases, revision links, attachment bytes/checksums, audits and migration history; documented key recovery or session reset. |
+
+Before production, run all pending Milestone 12/13/15 checks and the above targets using disposable SQL Server fixtures and independently verify backend security/transaction behavior as well as end-to-end desktop flows. See [Deployment Checklist](Deployment-Checklist.md). No production readiness, malware protection, test coverage percentage or measured performance improvement is claimed.

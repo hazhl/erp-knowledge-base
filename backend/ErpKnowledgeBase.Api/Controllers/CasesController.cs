@@ -15,6 +15,7 @@ using System.Text.Json;
 using ErpKnowledgeBase.Api.DTOs.Attachments;
 using ErpKnowledgeBase.Api.Services.Attachments;
 using ErpKnowledgeBase.Api.Services.Attachments.Models;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ErpKnowledgeBase.Api.Controllers;
 
@@ -87,6 +88,7 @@ public class CasesController : ControllerBase
     [RequestFormLimits(
         MultipartBodyLengthLimit =
             AttachmentRules.MaxRequestSizeBytes)]
+    [EnableRateLimiting("AttachmentUploadPolicy")]
     public async Task<IActionResult> CreateCaseWithAttachments(
         [FromForm] MultipartCaseRequestDto request,
         CancellationToken cancellationToken)
@@ -967,6 +969,7 @@ public class CasesController : ControllerBase
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(AttachmentRules.MaxRequestSizeBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = AttachmentRules.MaxRequestSizeBytes)]
+    [EnableRateLimiting("AttachmentUploadPolicy")]
     public async Task<IActionResult> UpdateCaseWithAttachments(
         int id,
         [FromForm] MultipartCaseRequestDto request,
@@ -1900,6 +1903,7 @@ public class CasesController : ControllerBase
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(AttachmentRules.MaxRequestSizeBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = AttachmentRules.MaxRequestSizeBytes)]
+    [EnableRateLimiting("AttachmentUploadPolicy")]
     public async Task<IActionResult> CreateEditRequestWithAttachments(
         int id,
         [FromForm] MultipartCaseRequestDto request,

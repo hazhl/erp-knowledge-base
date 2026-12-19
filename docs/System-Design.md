@@ -3,8 +3,8 @@
 | Document information | Details |
 |---|---|
 | Purpose | Architecture and high-level technical design |
-| Status | MVP architecture baseline; implementation in progress |
-| Revision date | 2026-12-16 |
+| Status | Backend development baseline complete through Milestone 16; desktop integration and production qualification pending |
+| Revision date | 2026-12-19 |
 | Target platform | Windows desktop |
 | Deployment | Local development, followed by centralized company hosting after approval |
 | Companion documents | [Requirements](Requirements.md), [Database Design](Database-Design.md) |
@@ -292,7 +292,7 @@ AI-generated solutions, direct ERP integrations, mobile support, offline editing
 
 The backend baseline through Milestone 9 includes account approval and access checks, case creation and published history, direct editing, employee proposal submission and private request retrieval. The developer reported completion of the Milestone 9 manual tests, including concurrency, authorization and database integrity checks. These results have not been independently reproduced here.
 
-Manager review and notifications through Milestone 11 have developer-reported manual verification. Milestones 12 and 13 implementation and compilation are developer-reported; comprehensive search and attachment verification remains deferred. Manager audit retrieval and dashboard API implementation/build through Milestone 15.7 are developer-reported; comprehensive audit/dashboard verification remains deferred. Final backend security review, desktop implementation and deployment validation remain upcoming. PDF export is deferred until after MVP; AI search remains postponed.
+Manager review and notifications through Milestone 11 have developer-reported manual verification. Milestones 12 and 13 implementation and compilation are developer-reported; comprehensive search and attachment verification remains deferred. Manager audit retrieval and dashboard API implementation/build through Milestone 15.7 are developer-reported; comprehensive audit/dashboard verification remains deferred. Milestone 16 static security and transaction review, hardening changes, final local build and database consistency checks are developer-reported complete. Desktop implementation, deferred runtime testing and deployment validation remain upcoming. PDF export is deferred until after MVP; AI search remains postponed.
 
 Architecture acceptance requires verification of server-enforced permissions and anonymity, immutable history, atomic writes, conflict handling, attachment authorization, manager-only audit/dashboard access, aggregate correctness, bilingual presentation and backup/restore. Detailed test procedures and bug history should be maintained separately; this section is not a substitute for test evidence.
 
@@ -300,7 +300,7 @@ Architecture acceptance requires verification of server-enforced permissions and
 
 - [Requirements](Requirements.md) — functional scope and business rules.
 - [Database Design](Database-Design.md) — schema and data integrity.
-- API contracts / OpenAPI, regression tests, deployment runbook and ADRs — separate documentation to establish or consolidate as implementation progresses.
+- API contracts / OpenAPI, regression tests, deployment runbook and ADRs — see [Deployment Checklist](Deployment-Checklist.md) for the initial production gates; consolidate further as implementation progresses.
 - [Tauri configuration and bundling](https://v2.tauri.app/reference/config/)
 - [Tauri Windows distribution](https://v2.tauri.app/distribute/windows-installer/)
 - [ASP.NET Core Identity API authentication](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/identity-api-authorization)
@@ -312,3 +312,23 @@ Architecture acceptance requires verification of server-enforced permissions and
 The desktop client keeps selected local files until the user submits a case, direct edit or proposal. The API accepts multipart documentation and files in one request; existing JSON submissions remain supported for requests without new files. The server validates documentation and file content before transactional persistence. Each revision owns its attachment snapshot; retaining a file copies its bytes and metadata into a new revision-specific row. The existing SQL Server storage model is sufficient. Temporary upload staging, background cleanup and separate file storage are excluded from this MVP.
 
 Binary data is fetched only on authorized preview or download requests, separate from metadata. Published files are accessible to active staff; private proposal files are restricted to the requester and managers. Images are previewed through authenticated requests; other formats are forced downloads. The design avoids putting bearer credentials in URLs. Size limits and basic format validation reduce risk but do not replace malware scanning, resource monitoring and security verification. Repeated attachment snapshots increase database and backup size; monitor actual growth before introducing deduplication.
+
+## Milestone 16 — Backend security and deployment preparation (2026-12-19)
+
+The existing single API deployment remains the architecture; no new service or database is introduced. Source review covered Program.cs, authentication, authorization, account/registration management, cases, private requests, notifications, attachment services, request DTOs and manager review transactions. The final net10.0 build and local SQL Server schema/data checks were reported successful. This is the development handoff to Milestone 17 (Tauri 2 + React + TypeScript + Tailwind), not production authorization.
+
+| Area | Implemented development baseline / outstanding decisions |
+|---|---|
+| Dependency injection | Single search expansion registration; case search and attachment validation scoped; missing connection string fails startup. |
+| Access | One-hour opaque Identity access token; active-account handler checks current security stamp, status and exact role set. Staff/manager named policies and owner checks; account deactivation/reactivation rotate stamp. |
+| Request handling | Bounded auth/multipart input, Problem Details and safe global exception handling, status-code pages. Existing domain-specific error bodies retained. |
+| Resource controls | IP-partitioned fixed-window login 20/min and registration 5/10 min; upload concurrency 2, download/preview concurrency 6 per API instance. No queues; 429 on saturation. Tune after load tests; reverse proxies and multiple instances need further planning. |
+| Attachments | Server-derived MIME type, file signature checks, SHA-256, safe Windows/device names and directional controls, size/count checks, restricted preview/download. Malware scanning and parser/resource safety qualification remain mandatory; do not expose unscanned production files. |
+| Persistence | Three additional database checks for publication pair/version, distinct edit revisions and stored attachment size. Explicit transaction boundaries retained. |
+| Transport | HTTPS profile preferred in development; app rejects HTTP in non-development with 400. Bind production to HTTPS (or trusted TLS termination); configure forwarded headers ahead of the HTTPS check, actual host allowlist, firewall, and narrow CORS as applicable. |
+| Configuration | General and development configuration contain no reported passwords; production settings supplied through controlled hosting configuration. Use trusted SQL Server TLS certificate and least-privilege service identity, with migration privileges separated as practical. |
+| Key ring | Explicit application name per environment; optional absolute DataProtection:KeyDirectory on Windows uses DPAPI protection under the running identity. Production directory, ACLs, identity/profile and restart/restore behavior still need verification; alternative secure key persistence for Linux/multi-instance deployment. |
+| Logging | appsettings.Production.json sets application information logging, framework/EF warnings and startup/shutdown information. Sensitive data logging remains disabled; hosting must persist/rotate protected diagnostics. Business audit logs remain SQL-based and distinct. |
+| Recovery | SQL Server backup includes case and attachment bytes. Suggested daily full backup, hourly logs if Full recovery model, seven daily/four weekly backups and monthly restore rehearsal are provisional; confirm IT objectives. DPAPI keys require separate protected recovery or explicit session reset. |
+
+No server-side token refresh/logout is provided; frontend should clear local tokens, obtain new ones when needed, and handle 401/403/409/429 without blind replay. Browser/WebView CORS origins, Tauri capability/CSP restrictions and secure token storage are Milestone 17 integration work. See [API Design](API-Design.md), [Testing](Testing.md) and [Deployment Checklist](Deployment-Checklist.md).

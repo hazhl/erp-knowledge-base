@@ -180,6 +180,46 @@ public class AttachmentValidationService
                 "The attachment filename is invalid.");
         }
 
+        // Reject reserved Windows device filenames.
+
+        var baseName = safeName
+            .Split('.')[0]
+            .TrimEnd(' ')
+            .ToUpperInvariant();
+
+        var isReservedName =
+            baseName is "CON" or "PRN" or "AUX" or "NUL"
+                or "CONIN$" or "CONOUT$"
+            ||
+            (
+                baseName.Length == 4
+                &&
+                (
+                    baseName.StartsWith("COM") ||
+                    baseName.StartsWith("LPT")
+                )
+                &&
+                "123456789¹²³".Contains(baseName[3])
+            );
+
+        if (isReservedName)
+        {
+            throw new AttachmentValidationException(
+                "The attachment filename is reserved by Windows.");
+        }
+
+
+        // Reject misleading Unicode direction controls.
+
+        if (safeName.Any(c =>
+            (c >= '\u202A' && c <= '\u202E') ||
+            (c >= '\u2066' && c <= '\u2069')))
+        {
+            throw new AttachmentValidationException(
+                "The attachment filename contains " +
+                "unsupported direction-control characters.");
+        }
+
         return safeName;
     }
 

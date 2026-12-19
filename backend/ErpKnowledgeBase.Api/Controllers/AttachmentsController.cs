@@ -7,12 +7,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ErpKnowledgeBase.Api.Controllers;
 
 [ApiController]
 [Route("api/attachments")]
 [Authorize(Policy = "ActiveStaffRole")]
+[EnableRateLimiting("AttachmentDownloadPolicy")]
 public class AttachmentsController : ControllerBase
 {
     private readonly ApplicationDbContext _dbContext;
