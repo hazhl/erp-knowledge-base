@@ -13,9 +13,11 @@ import {
   UserRound,
   Tag,
   BookOpen,
+  Download,
 } from "lucide-react";
 
 import { caseService } from "../services/caseService";
+import { attachmentService } from "../services/attachmentService";
 import type { CaseDetails } from "../types/caseDetails.types";
 
 interface DetailSectionProps {
@@ -83,6 +85,11 @@ export default function CaseDetailsPage() {
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
+  const [downloadingAttachmentId, setDownloadingAttachmentId] =
+    useState<number | null>(null);
+  const [attachmentDownloadError, setAttachmentDownloadError] =
+    useState<string | null>(null);
+
   useEffect(() => {
     let isActive = true;
 
@@ -125,6 +132,45 @@ export default function CaseDetailsPage() {
       isActive = false;
     };
   }, [id, refreshKey]);
+
+  // Download an attachment
+  const handleAttachmentDownload = async (
+    attachmentId: number,
+    fileName: string
+  ) => {
+    setDownloadingAttachmentId(attachmentId);
+    setAttachmentDownloadError(null);
+
+    let objectUrl: string | null = null;
+
+    try {
+      const file = await attachmentService.downloadAttachment(attachmentId);
+
+      objectUrl = window.URL.createObjectURL(file);
+
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = fileName;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch {
+      setAttachmentDownloadError(
+        `Unable to download "${fileName}". Please try again.`
+      );
+    } finally {
+if (objectUrl) {
+  const urlToRevoke = objectUrl;
+
+  window.setTimeout(() => {
+    window.URL.revokeObjectURL(urlToRevoke);
+  }, 1000);
+}
+
+      setDownloadingAttachmentId(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -395,37 +441,80 @@ export default function CaseDetailsPage() {
               title="Attachments"
               icon={<Paperclip size={18} />}
             >
+              {attachmentDownloadError && (
+                <div
+                  role="alert"
+                  className="mb-4 rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger"
+                >
+                  {attachmentDownloadError}
+                </div>
+              )}
+
               <div className="space-y-3">
-                {caseDetails.attachments.map((attachment) => (
-                  <div
-                    key={attachment.attachmentId}
-                    className="flex flex-col gap-2 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-500/10">
-                        <FileText size={18} className="text-brand-600" />
+                {caseDetails.attachments.map((attachment) => {
+                  const isDownloading =
+                    downloadingAttachmentId === attachment.attachmentId;
+
+                  return (
+                    <div
+                      key={attachment.attachmentId}
+                      className="flex flex-col gap-3 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-500/10">
+                          <FileText size={18} className="text-brand-600" />
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="break-all text-sm font-medium text-text-primary">
+                            {attachment.displayFileName}
+                          </p>
+
+                          <p className="mt-1 text-xs text-text-muted">
+                            {attachment.contentType}
+                          </p>
+                        </div>
                       </div>
 
-                      <div className="min-w-0">
-                        <p className="break-all text-sm font-medium text-text-primary">
-                          {attachment.displayFileName}
-                        </p>
+                      <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+                        <div className="text-xs text-text-muted sm:text-right">
+                          <p>{formatFileSize(attachment.sizeBytes)}</p>
 
-                        <p className="mt-1 text-xs text-text-muted">
-                          {attachment.contentType}
-                        </p>
+                          <p className="mt-1">
+                            Uploaded {formatDate(attachment.uploadedAtUtc)}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={downloadingAttachmentId !== null}
+                          onClick={() =>
+                            void handleAttachmentDownload(
+                              attachment.attachmentId,
+                              attachment.displayFileName
+                            )
+                          }
+                          className="inline-flex items-center justify-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {isDownloading ? (
+                            <>
+                              <RefreshCw
+                                size={14}
+                                className="animate-spin"
+                              />
+                              Downloading...
+                            </>
+                          ) : (
+                            <>
+                              <Download size={14} />
+                              Download
+                            </>
+                          )}
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex shrink-0 items-center gap-4 text-xs text-text-muted sm:flex-col sm:items-end sm:gap-1">
-                      <span>{formatFileSize(attachment.sizeBytes)}</span>
-
-                      <span>
-                        Uploaded {formatDate(attachment.uploadedAtUtc)}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </DetailSection>
           )}
