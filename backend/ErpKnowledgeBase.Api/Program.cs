@@ -13,6 +13,21 @@ using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// =====================================================
+// CORS CONFIGURATION
+// =====================================================
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("TauriDevelopment", policy =>
+    {
+        policy
+            .WithOrigins("http://localhost:1420")
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    });
+});
+
 // Register application services.
 builder.Services.AddScoped<SearchQueryExpansionService>();
 builder.Services.AddScoped<CaseSearchService>();
@@ -285,6 +300,12 @@ else
 
 // Identify the requested endpoint.
 app.UseRouting();
+
+// Handle CORS before authentication and authorization.
+if (app.Environment.IsDevelopment())
+{
+    app.UseCors("TauriDevelopment");
+}
 
 // Authenticate the incoming request.
 app.UseAuthentication();

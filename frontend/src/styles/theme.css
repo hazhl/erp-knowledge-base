@@ -1,0 +1,112 @@
+
+/* ========================================
+   ERP KNOWLEDGE BASE — THEME SYSTEM
+   ======================================== */
+
+/* Light Theme */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* Brand */
+  --brand-primary: #718873;
+  --brand-primary-hover: #5b715d;
+  --brand-secondary: #a9bea8;
+
+  /* Backgrounds */
+  --bg-primary: #f7f6f2;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #eef1eb;
+
+  /* Surfaces */
+  --surface-primary: #ffffff;
+  --surface-secondary: #f2f5f1;
+  --surface-hover: #e5ebe4;
+
+  /* Text */
+  --text-primary: #303b35;
+  --text-secondary: #647168;
+  --text-muted: #89938b;
+  --text-inverse: #ffffff;
+
+  /* Borders */
+  --border-primary: #dce3da;
+  --border-secondary: #e9ede7;
+
+  /* Status */
+  --color-success: #3f8058;
+  --color-warning: #b88636;
+  --color-danger: #c45b5b;
+  --color-info: #5683a0;
+
+  /* Effects */
+  --shadow-sm: 0 1px 2px rgba(48, 59, 53, 0.05);
+  --shadow-md: 0 4px 12px rgba(48, 59, 53, 0.08);
+}
+
+/* Dark Theme */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Brand */
+  --brand-primary: #91aa93;
+  --brand-primary-hover: #a9bea8;
+  --brand-secondary: #718873;
+
+  /* Backgrounds */
+  --bg-primary: #202923;
+  --bg-secondary: #29342d;
+  --bg-tertiary: #303d34;
+
+  /* Surfaces */
+  --surface-primary: #29342d;
+  --surface-secondary: #303d34;
+  --surface-hover: #39483d;
+
+  /* Text */
+  --text-primary: #e9eee8;
+  --text-secondary: #b4c0b5;
+  --text-muted: #89998c;
+  --text-inverse: #202923;
+
+  /* Borders */
+  --border-primary: #435247;
+  --border-secondary: #364339;
+
+  /* Status */
+  --color-success: #82bd94;
+  --color-warning: #e0b66c;
+  --color-danger: #e38b8b;
+  --color-info: #83b3d0;
+
+  /* Effects */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.15);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+/* Tailwind CSS v4 Theme Integration */
+@theme {
+  --color-brand-50: #f2f5f1;
+  --color-brand-100: #e5ebe4;
+  --color-brand-200: #cbd8ca;
+  --color-brand-300: #a9bea8;
+  --color-brand-400: #829783;
+  --color-brand-500: #718873;
+  --color-brand-600: #5b715d;
+  --color-brand-700: #485b4a;
+  --color-brand-800: #3b493d;
+  --color-brand-900: #303b35;
+
+  --color-background: var(--bg-primary);
+  --color-background-secondary: var(--bg-secondary);
+  --color-surface: var(--surface-primary);
+  --color-surface-secondary: var(--surface-secondary);
+
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+
+  --color-border: var(--border-primary);
+
+  --font-sans: "Inter", "Segoe UI", sans-serif;
+}
